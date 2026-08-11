@@ -1,4 +1,5 @@
-cmake_minimum_required (VERSION 2.6.0)
+# uwp uses cmake windowsstore support
+cmake_minimum_required (VERSION 3.10.0)
 project (collada-dom)
 set( CMAKE_ALLOW_LOOSE_LOOP_CONSTRUCTS TRUE )
 
@@ -89,7 +90,10 @@ string(TOUPPER ${COMPONENT_PREFIX} COMPONENT_PREFIX_UPPER)
 set(CPACK_COMPONENTS_ALL ${COMPONENT_PREFIX}-base ${COMPONENT_PREFIX}-dev)
 
 if( MSVC )
-  if( MSVC70 OR MSVC71 )
+  if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+    # uwp keeps the vc140 library name
+    set(MSVC_PREFIX "vc140")
+  elseif( MSVC70 OR MSVC71 )
     set(MSVC_PREFIX "vc70")
   elseif( MSVC80 )
     set(MSVC_PREFIX "vc80")
@@ -143,14 +147,14 @@ set(COLLADA_DOM_INCLUDE_INSTALL_DIR "include/collada-dom${COLLADA_DOM_SOVERSION}
 set(COLLADA_DOM_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/dom/include)
 set(COLLADA_DOM_LINK_DIRS "")
 
-if( MSVC )
+if( MSVC AND NOT CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
   # force multi-threaded DLL boost
   set(Boost_USE_MULTITHREAD ON)
   set(Boost_USE_STATIC_LIBS OFF)
   set(Boost_USE_STATIC_RUNTIME OFF)
   set(Boost_CFLAGS "-DBOOST_ALL_DYN_LINK -DBOOST_ALL_NO_LIB")
 endif()
-  
+
 set(Boost_ADDITIONAL_VERSIONS "1.46" "1.45" "1.44" "1.43" "1.42" "1.41" "1.40" "1.39" "1.38" "1.37.0" "1.37" "1.35.0" "1.34.1" "1.34.0" "1.34" "1.33.1" "1.33.0" "1.33")
 
 if( NOT $ENV{BOOST_INCLUDEDIR} STREQUAL "" )
@@ -159,18 +163,24 @@ endif()
 if( NOT $ENV{BOOST_LIBRARYDIR} STREQUAL "" )
   set(Boost_LIBRARY_DIRS $ENV{BOOST_LIBRARYDIR})
 endif()
-find_package(Boost COMPONENTS filesystem system REQUIRED)
-
-message(STATUS "found boost version: ${Boost_VERSION}")
-
-if( Boost_FOUND )
-  include_directories(${Boost_INCLUDE_DIRS})
-  set(COLLADA_DOM_LINK_DIRS ${COLLADA_DOM_LINK_DIRS} ${Boost_LIBRARY_DIRS})
-elseif(Boost_VERSION AND NOT "${Boost_VERSION}" STREQUAL "0")
-  include_directories(${Boost_INCLUDE_DIRS})
-  set(COLLADA_DOM_LINK_DIRS ${COLLADA_DOM_LINK_DIRS} ${Boost_LIBRARY_DIRS})
+if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+  # uwp skips boost and zae loading and allows older crt calls
+  add_definitions(-DNO_BOOST -DNO_ZAE -D_CRT_SECURE_NO_WARNINGS)
+  set(COLLADA_DOM_NO_BOOST ON)
+  set(Boost_CFLAGS)
 else()
-  message(FATAL_ERROR "Could not find boost libraries!")
+  find_package(Boost COMPONENTS filesystem system REQUIRED)
+  message(STATUS "found boost version: ${Boost_VERSION}")
+
+  if( Boost_FOUND )
+    include_directories(${Boost_INCLUDE_DIRS})
+    set(COLLADA_DOM_LINK_DIRS ${COLLADA_DOM_LINK_DIRS} ${Boost_LIBRARY_DIRS})
+  elseif(Boost_VERSION AND NOT "${Boost_VERSION}" STREQUAL "0")
+    include_directories(${Boost_INCLUDE_DIRS})
+    set(COLLADA_DOM_LINK_DIRS ${COLLADA_DOM_LINK_DIRS} ${Boost_LIBRARY_DIRS})
+  else()
+    message(FATAL_ERROR "Could not find boost libraries!")
+  endif()
 endif()
 
 set(COLLADA_DOM_BOOST_INCLUDE_DIRS)
@@ -220,7 +230,14 @@ else()
   endif()
 endif()
 
-pkg_check_modules(minizip minizip)
+if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+  # uwp uses the vcpkg minizip target
+  find_package(unofficial-minizip CONFIG REQUIRED)
+  add_library(minizip ALIAS unofficial::minizip::minizip)
+  set(minizip_FOUND ON)
+else()
+  pkg_check_modules(minizip minizip)
+endif()
 if(minizip_FOUND)
   set(MINIZIP_INCLUDE_DIR ${minizip_INCLUDE_DIRS})
 else()
@@ -229,7 +246,14 @@ else()
   set(MINIZIP_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/dom/external-libs/minizip-1.1 ${ZLIB_INCLUDE_DIR})
 endif()
 
-pkg_check_modules(liburiparser liburiparser)
+if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+  # uwp uses the vcpkg uriparser target
+  find_package(uriparser CONFIG REQUIRED)
+  set(liburiparser_FOUND ON)
+  set(liburiparser_LIBRARIES uriparser::uriparser)
+else()
+  pkg_check_modules(liburiparser liburiparser)
+endif()
 
 if(liburiparser_FOUND)
   set(liburiparser_CFLAGS_OTHERS "-DUSE_URIPARSER")

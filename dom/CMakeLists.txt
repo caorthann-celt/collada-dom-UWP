@@ -14,21 +14,39 @@ file(GLOB stderrplugin_files ${CMAKE_CURRENT_SOURCE_DIR}/src/modules/stdErrPlugi
 
 set(COLLADA_BASE_SOURCES ${dae_files} ${libxmlplugin_files} ${stddatabase_files} ${stderrplugin_files})
 set(COLLADA_COMPILE_FLAGS "${liburiparser_CFLAGS_OTHERS} ${libpcrecpp_CFLAGS_OTHERS} ${EXTRA_COMPILE_FLAGS} ${Boost_CFLAGS}")
-# create dynamic libraries
-set(COLLADA_COMPILE_FLAGS "${COLLADA_COMPILE_FLAGS} -DDOM_DYNAMIC -DDOM_EXPORT")
+# uwp static builds do not need dll exports
+if( NOT CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+  # create dynamic libraries
+  set(COLLADA_COMPILE_FLAGS "${COLLADA_COMPILE_FLAGS} -DDOM_DYNAMIC -DDOM_EXPORT")
+endif()
 
 if( OPT_COLLADA15 )
   add_subdirectory(src/1.5)
-  set(COLLADA_LIBS ${COLLADA_LIBS} colladadom150)
+  if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+    # uwp keeps the 1.5 schema in the main library
+    list(APPEND COLLADA_BASE_SOURCES $<TARGET_OBJECTS:colladadom150>)
+  else()
+    set(COLLADA_LIBS ${COLLADA_LIBS} colladadom150)
+  endif()
   install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/1.5 DESTINATION ${COLLADA_DOM_INCLUDE_INSTALL_DIR} COMPONENT ${COMPONENT_PREFIX}-dev  PATTERN ".svn" EXCLUDE PATTERN ".~" EXCLUDE)
 endif()
 if( OPT_COLLADA14 )
   add_subdirectory(src/1.4)
-  set(COLLADA_LIBS ${COLLADA_LIBS} colladadom141)
+  if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+    # uwp keeps the 1.4 schema in the main library
+    list(APPEND COLLADA_BASE_SOURCES $<TARGET_OBJECTS:colladadom141>)
+  else()
+    set(COLLADA_LIBS ${COLLADA_LIBS} colladadom141)
+  endif()
   install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/1.4 DESTINATION ${COLLADA_DOM_INCLUDE_INSTALL_DIR} COMPONENT ${COMPONENT_PREFIX}-dev  PATTERN ".svn" EXCLUDE PATTERN ".~" EXCLUDE)
 endif()
 
-add_library(collada-dom SHARED ${COLLADA_BASE_SOURCES})
+if( CMAKE_SYSTEM_NAME STREQUAL "WindowsStore" )
+  # uwp builds collada dom as a static library
+  add_library(collada-dom STATIC ${COLLADA_BASE_SOURCES})
+else()
+  add_library(collada-dom SHARED ${COLLADA_BASE_SOURCES})
+endif()
 target_link_libraries(collada-dom ${COLLADA_LIBS})
 set_target_properties(collada-dom PROPERTIES
   COMPILE_FLAGS "${COLLADA_COMPILE_FLAGS}"
